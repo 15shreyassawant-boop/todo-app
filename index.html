@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Todo List</title>
+  </head>
+  <body>
+    <h1>Todo List</h1>
+
+    <form id="todo-form" autocomplete="off">
+      <label for="todo-input">New task:</label>
+      <input type="text" id="todo-input" placeholder="Enter a task" />
+      <button type="submit" id="add-btn">Add</button>
+    </form>
+
+    <!-- Messages for the user (errors etc.), announced by screen readers -->
+    <p id="message" role="status" aria-live="polite"></p>
+
+    <ul id="todo-list"></ul>
+    <p id="empty-state">No tasks yet. Add one above!</p>
+
+    <script>
+      (function () {
+        var STORAGE_KEY = "todo-items";
+
+        var form = document.getElementById("todo-form");
+        var input = document.getElementById("todo-input");
+        var message = document.getElementById("message");
+        var list = document.getElementById("todo-list");
+        var emptyState = document.getElementById("empty-state");
+
+        // Each task: { id: number, text: string }
+        var tasks = load();
+        var nextId = tasks.reduce(function (max, t) { return Math.max(max, t.id); }, 0) + 1;
+
+        function load() {
+          try {
+            var saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+            return Array.isArray(saved) ? saved : [];
+          } catch (e) {
+            return [];
+          }
+        }
+
+        function save() {
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+          } catch (e) {
+            /* storage unavailable: app still works, just not persisted */
+          }
+        }
+
+        // Ascending (A -> Z), case-insensitive, numbers compared naturally (task 2 < task 10)
+        function compare(a, b) {
+          return a.text.localeCompare(b.text, undefined, { sensitivity: "base", numeric: true });
+        }
+
+        function render() {
+          list.innerHTML = "";
+          tasks.slice().sort(compare).forEach(function (task) {
+            var li = document.createElement("li");
+            li.setAttribute("data-id", task.id);
+
+            var span = document.createElement("span");
+            span.textContent = task.text + " "; // textContent: safe against HTML injection
+
+            var del = document.createElement("button");
+            del.type = "button";
+            del.className = "delete-btn";
+            del.textContent = "Delete";
+            del.setAttribute("aria-label", "Delete task: " + task.text);
+
+            li.appendChild(span);
+            li.appendChild(del);
+            list.appendChild(li);
+          });
+          emptyState.hidden = tasks.length > 0;
+        }
+
+        function showMessage(text) {
+          message.textContent = text;
+        }
+
+        function addTask() {
+          var text = input.value.trim();
+
+          if (!text) {
+            showMessage("Please enter a task.");
+            input.focus();
+            return;
+          }
+          var duplicate = tasks.some(function (t) {
+            return t.text.toLowerCase() === text.toLowerCase();
+          });
+          if (duplicate) {
+            showMessage('"' + text + '" is already in your list.');
+            input.focus();
+            return;
+          }
+
+          tasks.push({ id: nextId++, text: text });
+          save();
+          render();
+
+          input.value = ""; // clear the field only after a successful add
+          showMessage("");
+          input.focus();
+        }
+
+        function deleteTask(id) {
+          tasks = tasks.filter(function (t) { return t.id !== id; });
+          save();
+          render();
+          showMessage("");
+          input.focus();
+        }
+
+        // Submit handles both the Add button click and pressing Enter in the field
+        form.addEventListener("submit", function (e) {
+          e.preventDefault();
+          addTask();
+        });
+
+        input.addEventListener("input", function () {
+          showMessage("");
+        });
+
+        // One listener on the list (event delegation) handles every Delete button
+        list.addEventListener("click", function (e) {
+          var btn = e.target.closest(".delete-btn");
+          if (!btn) return;
+          deleteTask(Number(btn.parentNode.getAttribute("data-id")));
+        });
+
+        render();
+        input.focus();
+      })();
+    </script>
+  </body>
+</html>
